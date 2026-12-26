@@ -83,7 +83,8 @@ do {
 assert.equal(job['o:status'], 'completed');
 await page.goto(`${site}/admin/job/${job['o:id']}/log`);
 const log = await page.$eval('body', (body) => body.innerText.trim());
-assert.match(log, /3 pictures read, 2 of them say how they were made\./, log);
+// The three old ones, and the two new ones that say nothing.
+assert.match(log, /5 pictures read, 2 of them say how they were made\./, log);
 await check('read later: IPTC', old.ai, [...made, 'IPTC photo metadata']);
 await check('read later: Content Credentials', old.signed, [...made, 'Content Credentials']);
 await check('read later: a picture that says nothing', old.nothing);
