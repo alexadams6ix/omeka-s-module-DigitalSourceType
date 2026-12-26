@@ -40,7 +40,7 @@ const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '
 const page = await browser.newPage();
 await page.setViewport({ width: 1280, height: 860 });
 const press = (selector) => Promise.all([page.waitForNavigation(), page.$eval(selector, (button) => button.click())]);
-const look = (name) => page.screenshot({ path: `${screenshots}/${name}.png` });
+const look = (name) => page.screenshot({ path: `${screenshots}/${name}.png`, fullPage: true });
 
 const json = { 'Content-Type': 'application/json' };
 await api('sites', { method: 'POST', headers: json, body: JSON.stringify({ 'o:title': 'Test', 'o:slug': 'test', 'o:theme': 'default', 'o:is_public': true }) });
@@ -97,6 +97,8 @@ await page.goto(`${site}/admin/media/${old.signed}`);
 await look('2-admin');
 await page.goto(`${site}/s/test/media/${signed}`);
 await look('3-visitors');
+assert.match(await page.$eval('body', (body) => body.innerText), /Digital Source Type\s+Created using Generative AI/);
+console.log('ok  visitors see the term');
 
 await page.goto(`${site}/admin/module`);
 await page.$eval('[data-sidebar-content-url*="DigitalSourceType"].o-icon-uninstall', (link) => link.click());
