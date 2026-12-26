@@ -2,7 +2,7 @@
 
 namespace DigitalSourceType\Form;
 
-use DigitalSourceType\Describer;
+use DigitalSourceType\Module;
 use Laminas\Form\Element\Checkbox;
 use Laminas\Form\Form;
 use Omeka\Form\Element\PropertySelect;
@@ -14,7 +14,7 @@ class ConfigForm extends Form
     public function init()
     {
         $this->add([
-            'name' => Describer::PROPERTY_SETTING,
+            'name' => Module::PROPERTY_SETTING,
             'type' => PropertySelect::class,
             'options' => [
                 'label' => 'Property', // @translate
@@ -22,7 +22,7 @@ class ConfigForm extends Form
                 'empty_option' => '',
             ],
             'attributes' => [
-                'id' => Describer::PROPERTY_SETTING,
+                'id' => Module::PROPERTY_SETTING,
                 'class' => 'chosen-select',
                 'required' => true,
             ],

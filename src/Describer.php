@@ -11,8 +11,6 @@ use Omeka\Entity\Media;
  */
 final class Describer
 {
-    public const PROPERTY_SETTING = 'digital_source_type_property';
-
     private readonly ?PropertyRepresentation $property;
 
     private readonly ?PropertyRepresentation $source;
@@ -21,7 +19,7 @@ final class Describer
     {
         $api = $services->get('Omeka\ApiManager');
         $find = fn (array $query) => $api->search('properties', $query)->getContent()[0] ?? null;
-        $id = (int) $services->get('Omeka\Settings')->get(self::PROPERTY_SETTING);
+        $id = (int) $services->get('Omeka\Settings')->get(Module::PROPERTY_SETTING);
         $this->property = $id ? $find(['id' => $id]) : null;
         $this->source = $find(['term' => 'dcterms:source']);
     }

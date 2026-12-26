@@ -15,6 +15,9 @@ use Omeka\Module\AbstractModule;
 
 class Module extends AbstractModule
 {
+    /** Kept here because Omeka S knows no other class of a module while it installs it. */
+    public const PROPERTY_SETTING = 'digital_source_type_property';
+
     private const NAMESPACE_URI = 'http://iptc.org/std/Iptc4xmpExt/2008-02-29/';
 
     public function getConfig()
@@ -45,14 +48,14 @@ class Module extends AbstractModule
             'local_name' => 'DigitalSourceType',
         ])->getContent();
         if ($properties) {
-            $services->get('Omeka\Settings')->set(Describer::PROPERTY_SETTING, $properties[0]->id());
+            $services->get('Omeka\Settings')->set(self::PROPERTY_SETTING, $properties[0]->id());
         }
     }
 
     /** The property and the values in it stay: they belong to the collection. */
     public function uninstall(ServiceLocatorInterface $services)
     {
-        $services->get('Omeka\Settings')->delete(Describer::PROPERTY_SETTING);
+        $services->get('Omeka\Settings')->delete(self::PROPERTY_SETTING);
     }
 
     public function attachListeners(SharedEventManagerInterface $events)
@@ -89,7 +92,7 @@ class Module extends AbstractModule
         $services = $this->getServiceLocator();
         $form = $services->get('FormElementManager')->get(ConfigForm::class);
         $form->setData([
-            Describer::PROPERTY_SETTING => $services->get('Omeka\Settings')->get(Describer::PROPERTY_SETTING),
+            self::PROPERTY_SETTING => $services->get('Omeka\Settings')->get(self::PROPERTY_SETTING),
         ]);
 
         return $view->formCollection($form, false);
@@ -106,7 +109,7 @@ class Module extends AbstractModule
         }
 
         $data = $form->getData();
-        $services->get('Omeka\Settings')->set(Describer::PROPERTY_SETTING, (int) $data[Describer::PROPERTY_SETTING]);
+        $services->get('Omeka\Settings')->set(self::PROPERTY_SETTING, (int) $data[self::PROPERTY_SETTING]);
         if ($data[ConfigForm::READ_EXISTING]) {
             $services->get('Omeka\Job\Dispatcher')->dispatch(ReadExisting::class);
             $controller->messenger()->addSuccess('Your pictures are being read. The page "Jobs" shows when this is done.'); // @translate
