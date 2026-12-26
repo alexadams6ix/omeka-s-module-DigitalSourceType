@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit colors="true" cacheResult="false" failOnWarning="true" failOnNotice="true" failOnDeprecation="true"
+         displayDetailsOnTestsThatTriggerWarnings="true" displayDetailsOnTestsThatTriggerNotices="true">
+    <testsuites>
+        <testsuite name="source types">
+            <directory>tests</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

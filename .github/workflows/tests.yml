@@ -1,0 +1,79 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reader:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { php: '8.1', phpunit: '10' }
+          - { php: '8.3', phpunit: '12' }
+          - { php: '8.5', phpunit: '12' }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: phpunit:${{ matrix.phpunit }}
+          coverage: none
+      - run: phpunit
+
+  omeka:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { omeka: '4.2.1', php: '8.1' }
+          - { omeka: '4.3.0', php: '8.4' }
+    services:
+      database:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: omeka
+          MARIADB_USER: omeka
+          MARIADB_PASSWORD: omeka
+          MARIADB_RANDOM_ROOT_PASSWORD: 'yes'
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-retries=12
+    env:
+      SITE: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@v6
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: gd, intl, pdo_mysql
+          coverage: none
+      - name: Omeka S with the module in its folder
+        run: |
+          curl -fsSL https://github.com/omeka/omeka-s/releases/download/v${{ matrix.omeka }}/omeka-s-${{ matrix.omeka }}.zip -o omeka-s.zip
+          unzip -q omeka-s.zip
+          printf 'user = omeka\npassword = omeka\ndbname = omeka\nhost = 127.0.0.1\n' > omeka-s/config/database.ini
+          sed -i "s/Thumbnailer.ImageMagick'/Thumbnailer\\\\Gd'/; s/'log' => false/'log' => true/" omeka-s/config/local.config.php
+          mkdir omeka-s/modules/DigitalSourceType
+          git archive HEAD | tar -x -C omeka-s/modules/DigitalSourceType
+      - name: Use it in a browser
+        run: |
+          npm install --no-save --no-package-lock puppeteer-core
+          mkdir pictures screenshots
+          php tests/draw.php pictures
+          password=$(openssl rand -hex 12)
+          key=$(php tests/install.php omeka-s "$SITE" "$password")
+          PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8080 -t omeka-s > server.log 2>&1 &
+          node tests/in-omeka.mjs "$SITE" "$key" "$password" pictures screenshots
+      - if: always()
+        run: cat omeka-s/logs/application.log || true
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: screenshots-${{ matrix.omeka }}
+          path: screenshots
