@@ -199,6 +199,12 @@ final class SourceTypeTest extends TestCase
         yield 'PNG, small texts that unpack to 160 MB' => [
             png(...array_fill(0, 10, chunk('zTXt', "XML:com.adobe.xmp\0\0" . gzcompress(str_repeat(' ', 16000000))))),
         ];
+        yield 'PNG, a thousand texts that are too long' => [
+            png(str_repeat(chunk('zTXt', "parameters\0\0" . gzcompress(str_repeat(' ', 20000000))), 1000)),
+        ];
+        yield 'PNG, a profile that unpacks to 16 MB of digits' => [
+            png(chunk('zTXt', "Raw profile type exif\0\0" . gzcompress("\nexif\n8000000\n" . str_repeat('20', 8000000)))),
+        ];
         yield 'PNG, texts with names nobody asked for' => [
             png(...array_map(fn (int $i) => chunk('zTXt', "a$i\0\0" . gzcompress(str_repeat(' ', 16000000))), range(1, 10))),
         ];

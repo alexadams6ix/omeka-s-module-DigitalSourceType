@@ -174,7 +174,12 @@ final class PictureNotes
         }
         if ($packed) {
             // Not every server can unpack, and a small file can unpack to a very large one.
-            $text = $this->room > 0 && function_exists('gzuncompress') ? (string) @gzuncompress($text, $this->room) : '';
+            $text = $this->room > 0 && function_exists('gzuncompress') ? @gzuncompress($text, $this->room) : '';
+            if ($text === false) {
+                // The work was done all the same, so a thousand of these must not get the full room each.
+                $this->room = intdiv($this->room, 2);
+                $text = '';
+            }
         }
         $text = $this->keep($text);
 
@@ -182,9 +187,9 @@ final class PictureNotes
             $this->xmp[] = $text;
         } elseif ($isProfile) {
             // ImageMagick writes a note as text: its name, its length and its bytes in hexadecimal digits.
-            $digits = preg_replace('/\s+/', '', explode("\n", ltrim($text), 3)[2] ?? '');
-            $note = (string) @hex2bin($digits);
-            str_ends_with($name, 'xmp') ? $this->xmp[] = $note : $this->readExif($note);
+            $text = explode("\n", ltrim($text), 3)[2] ?? '';
+            $text = (string) @hex2bin(preg_replace('/\s+/', '', $text));
+            str_ends_with($name, 'xmp') ? $this->xmp[] = $text : $this->readExif($text);
         } else {
             $this->texts[$name] = $text;
         }
