@@ -26,7 +26,7 @@ than the change. Each value has an annotation that says which note it comes from
 
 You need Omeka S 4.2 or later.
 
-1. Download `DigitalSourceType-1.0.1.zip` from the
+1. Download `DigitalSourceType-1.0.2.zip` from the
    [releases](https://github.com/alexadams6ix/omeka-s-module-DigitalSourceType/releases), unpack it in the `modules`
    folder of your site, and install the module on the page "Modules".
 2. The module adds the vocabulary "IPTC Photo Metadata Extension" with one property, "Digital Source Type", unless your
