@@ -10,8 +10,18 @@ namespace DigitalSourceType;
  */
 final class PictureNotes
 {
-    /** Longer notes than this are cut off, in bytes. */
+    /** The notes of one picture together: what is longer is cut off, in bytes. */
     private const LIMIT = 16 * 1024 * 1024;
+
+    /** A file with more pieces than this was made to keep a server busy. */
+    private const PIECES = 100000;
+
+    /** The texts of PNG files that can hold a mark. */
+    private const NAMES = ['parameters', 'prompt', 'AIGC', 'comment'];
+
+    private int $room = self::LIMIT;
+
+    private int $pieces = 0;
 
     /** The boxes of Content Credentials, a record in the C2PA format. */
     public string $c2pa = '';
@@ -62,6 +72,21 @@ final class PictureNotes
         return (string) stream_get_contents($this->file, min($length, self::LIMIT));
     }
 
+    /** The part of a note there is still room for. */
+    private function keep(string $note): string
+    {
+        $note = strlen($note) > $this->room ? substr($note, 0, $this->room) : $note;
+        $this->room -= strlen($note);
+
+        return $note;
+    }
+
+    /** The first bytes of the next piece of the file, or nothing at its end. */
+    private function head(int $at, int $length): string
+    {
+        return ++$this->pieces > self::PIECES ? '' : $this->bytes($at, $length);
+    }
+
     private static function number(string $bytes, int $start = 0): int
     {
         return unpack('N', str_pad(substr($bytes, $start, 4), 4, "\0"))[1];
@@ -71,7 +96,7 @@ final class PictureNotes
     {
         $longXmp = $boxes = [];
         $at = 2;
-        while (strlen($head = $this->bytes($at, 4)) === 4 && $head[0] === "\xFF") {
+        while (strlen($head = $this->head($at, 4)) === 4 && $head[0] === "\xFF") {
             $marker = ord($head[1]);
             if ($marker === 0xFF) {
                 $at++;
@@ -86,10 +111,10 @@ final class PictureNotes
             if ($marker === 0xE1) {
                 $note = $this->bytes($at + 4, $length - 2);
                 if (str_starts_with($note, "http://ns.adobe.com/xap/1.0/\0")) {
-                    $this->xmp[] = substr($note, 29);
+                    $this->xmp[] = $this->keep(substr($note, 29));
                 } elseif (str_starts_with($note, "http://ns.adobe.com/xmp/extension/\0")) {
                     // A checksum, the full length and the place of this piece go ahead of it.
-                    $longXmp[self::number($note, 71)] = substr($note, 75);
+                    $longXmp[self::number($note, 71)] = $this->keep(substr($note, 75));
                 } elseif (str_starts_with($note, "Exif\0")) {
                     $this->readExif($note);
                 }
@@ -98,7 +123,7 @@ final class PictureNotes
                 if (str_starts_with($note, 'JP')) {
                     // A long box is cut into numbered pieces, and each repeats the head of the box.
                     $piece = self::number($note, 4);
-                    $boxes[substr($note, 2, 6)] = substr($note, $piece > 1 ? 16 : 8);
+                    $boxes[substr($note, 2, 6)] = $this->keep(substr($note, $piece > 1 ? 16 : 8));
                 }
             }
             $at += 2 + max($length, 2);
@@ -115,11 +140,11 @@ final class PictureNotes
     private function readPng(): void
     {
         $at = 8;
-        while (strlen($head = $this->bytes($at, 8)) === 8) {
+        while (strlen($head = $this->head($at, 8)) === 8) {
             $length = self::number($head);
             $kind = substr($head, 4);
             if ($kind === 'caBX') {
-                $this->c2pa .= $this->bytes($at + 8, $length);
+                $this->c2pa .= $this->keep($this->bytes($at + 8, $length));
             } elseif ($kind === 'eXIf') {
                 $this->readExif($this->bytes($at + 8, $length));
             } elseif (in_array($kind, ['iTXt', 'tEXt', 'zTXt'], true)) {
@@ -134,6 +159,11 @@ final class PictureNotes
     private function readPngText(string $kind, string $note): void
     {
         [$name, $text] = explode("\0", $note, 2) + [1 => ''];
+        $isXmp = $name === 'XML:com.adobe.xmp';
+        $isProfile = str_starts_with($name, 'Raw profile type ');
+        if (!$isXmp && !$isProfile && !in_array($name, self::NAMES, true)) {
+            return;
+        }
         $packed = $kind === 'zTXt';
         if ($kind === 'iTXt') {
             $packed = ($text[0] ?? '') === "\1";
@@ -143,12 +173,14 @@ final class PictureNotes
             $text = substr($text, 1);
         }
         if ($packed) {
-            $text = (string) @gzuncompress($text, self::LIMIT);
+            // Not every server can unpack, and a small file can unpack to a very large one.
+            $text = $this->room > 0 && function_exists('gzuncompress') ? (string) @gzuncompress($text, $this->room) : '';
         }
+        $text = $this->keep($text);
 
-        if ($name === 'XML:com.adobe.xmp') {
+        if ($isXmp) {
             $this->xmp[] = $text;
-        } elseif (str_starts_with($name, 'Raw profile type ')) {
+        } elseif ($isProfile) {
             // ImageMagick writes a note as text: its name, its length and its bytes in hexadecimal digits.
             $digits = preg_replace('/\s+/', '', explode("\n", ltrim($text), 3)[2] ?? '');
             $note = (string) @hex2bin($digits);
@@ -161,11 +193,11 @@ final class PictureNotes
     private function readWebp(): void
     {
         $at = 12;
-        while (strlen($head = $this->bytes($at, 8)) === 8) {
+        while (strlen($head = $this->head($at, 8)) === 8) {
             $length = unpack('V', substr($head, 4))[1];
             match (substr($head, 0, 4)) {
-                'XMP ' => $this->xmp[] = $this->bytes($at + 8, $length),
-                'C2PA' => $this->c2pa .= $this->bytes($at + 8, $length),
+                'XMP ' => $this->xmp[] = $this->keep($this->bytes($at + 8, $length)),
+                'C2PA' => $this->c2pa .= $this->keep($this->bytes($at + 8, $length)),
                 'EXIF' => $this->readExif($this->bytes($at + 8, $length)),
                 default => null,
             };
@@ -181,8 +213,8 @@ final class PictureNotes
         foreach (str_split($this->bytes($at + 2, 12 * $entries), 12) as $entry) {
             $entry = unpack("{$short}tag/{$short}kind/{$long}length/{$long}place", str_pad($entry, 12, "\0"));
             match ($entry['tag']) {
-                700 => $this->xmp[] = $this->bytes($entry['place'], $entry['length']),
-                52545 => $this->c2pa .= $this->bytes($entry['place'], $entry['length']),
+                700 => $this->xmp[] = $this->keep($this->bytes($entry['place'], min($entry['length'], $this->room))),
+                52545 => $this->c2pa .= $this->keep($this->bytes($entry['place'], min($entry['length'], $this->room))),
                 default => null,
             };
         }
@@ -191,16 +223,16 @@ final class PictureNotes
     private function readAvif(): void
     {
         $at = 0;
-        while (strlen($head = $this->bytes($at, 24)) >= 8) {
+        while (strlen($head = $this->head($at, 24)) >= 8) {
             $length = self::number($head);
-            if ($length === 1) {
+            if ($length === 1 && strlen($head) >= 16) {
                 $length = unpack('J', substr($head, 8, 8))[1];
             }
             if (substr($head, 4, 4) === 'uuid' && substr($head, 8, 16) === hex2bin('d8fec3d61b0e483c92975828877ec481')) {
-                $this->c2pa .= $this->bytes($at + 24, $length ? $length - 24 : self::LIMIT);
+                $this->c2pa .= $this->keep($this->bytes($at + 24, $length ? $length - 24 : self::LIMIT));
             }
-            // The last box may leave its length open.
-            if ($length < 8) {
+            // The last box may leave its length open. No file is longer than the largest number.
+            if ($length < 8 || $length > PHP_INT_MAX - $at) {
                 break;
             }
             $at += $length;
@@ -208,7 +240,7 @@ final class PictureNotes
 
         // XMP is stored as plain text, wherever the index of the file puts it.
         if (preg_match_all('~<x:xmpmeta\b.*?</x:xmpmeta>~s', $this->bytes(0, self::LIMIT), $packets)) {
-            array_push($this->xmp, ...$packets[0]);
+            $this->xmp = array_map($this->keep(...), array_slice($packets[0], 0, 100));
         }
     }
 
